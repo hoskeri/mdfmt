@@ -1,18 +1,15 @@
-package main
+package lintmd
 
 import (
 	"bytes"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/gomarkdown/markdown"
 	"github.com/gomarkdown/markdown/ast"
 	"github.com/gomarkdown/markdown/parser"
-	"github.com/spf13/pflag"
 )
 
 // Formatter manages configuration and indentation state for formatting.
@@ -44,10 +41,6 @@ func (f *Formatter) Format(r io.Reader, w io.Writer) error {
 	_, err = w.Write(output)
 	return err
 }
-
-// ============================================================================
-// markdown.Renderer Interface Implementations
-// ============================================================================
 
 func (f *Formatter) RenderHeader(w io.Writer, ast ast.Node) {}
 func (f *Formatter) RenderFooter(w io.Writer, ast ast.Node) {}
@@ -148,7 +141,7 @@ func (f *Formatter) RenderNode(w io.Writer, node ast.Node, entering bool) ast.Wa
 	case *ast.ListItem:
 		if entering {
 			prefix := strings.Repeat(" ", f.indent)
-			fmt.Fprintf(w, "%s* ", prefix)
+			fmt.Fprintf(w, "%s- ", prefix)
 			if f.indent == 0 {
 				f.indent = 2
 			}
@@ -158,7 +151,6 @@ func (f *Formatter) RenderNode(w io.Writer, node ast.Node, entering bool) ast.Wa
 
 	case *ast.CodeBlock:
 		if entering {
-			// Rule 2B: CodeBlocks remain pristine and completely un-wrapped
 			fmt.Fprintf(w, "```%s\n%s```\n\n", string(n.Info), string(n.Literal))
 		}
 
@@ -166,16 +158,15 @@ func (f *Formatter) RenderNode(w io.Writer, node ast.Node, entering bool) ast.Wa
 		if entering {
 			f.renderTable(w, n)
 		}
-		return ast.SkipChildren // Bypass structural layout processing inside tables
+		return ast.SkipChildren
 
 	case *ast.Text:
 		w.Write(n.Literal)
 
-	case *ast.Code: // Inline code spans `like this`
+	case *ast.Code:
 		if entering {
 			io.WriteString(w, "`")
 			w.Write(n.Literal)
-		} else {
 			io.WriteString(w, "`")
 		}
 
@@ -273,95 +264,4 @@ func (f *Formatter) wordWrap(text string, isListItem bool) string {
 		}
 	}
 	return result.String()
-}
-
-// ============================================================================
-// CLI Entrypoint File/Directory Walkers
-// ============================================================================
-
-func main() {
-	lineWidth := pflag.IntP("width", "w", 80, "Line width limit for word wrapping paragraphs")
-	inPlace := pflag.BoolP("in-place", "i", false, "Edit files in place instead of printing to stdout")
-	help := pflag.BoolP("help", "h", false, "Show help usage")
-
-	pflag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "Usage: lintmd [FLAGS] [PATH...]\n\nFlags:\n")
-		pflag.PrintDefaults()
-	}
-	pflag.Parse()
-
-	if *help {
-		pflag.Usage()
-		return
-	}
-
-	formatter := New(*lineWidth)
-	args := pflag.Args()
-
-	if len(args) == 0 {
-		if *inPlace {
-			fmt.Fprintln(os.Stderr, "Error: Cannot use --in-place (-i) when reading from standard input.")
-			os.Exit(1)
-		}
-		if err := formatter.Format(os.Stdin, os.Stdout); err != nil {
-			fmt.Fprintf(os.Stderr, "Error processing stdin: %v\n", err)
-			os.Exit(1)
-		}
-		return
-	}
-
-	for _, targetPath := range args {
-		err := filepath.WalkDir(targetPath, func(path string, d os.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-
-			if d.IsDir() {
-				if strings.HasPrefix(d.Name(), ".") && d.Name() != "." {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-
-			ext := strings.ToLower(filepath.Ext(path))
-			if ext != ".md" && ext != ".markdown" {
-				return nil
-			}
-
-			return processFile(path, formatter, *inPlace)
-		})
-
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error walking path %s: %v\n", targetPath, err)
-			os.Exit(1)
-		}
-	}
-}
-
-func processFile(path string, formatter *Formatter, inPlace bool) error {
-	file, err := os.Open(filepath.Clean(path))
-	if err != nil {
-		return fmt.Errorf("open failed: %w", err)
-	}
-
-	var buf bytes.Buffer
-	err = formatter.Format(file, &buf)
-	file.Close() // Release read locks before truncation checks
-	if err != nil {
-		return fmt.Errorf("failed to format %s: %w", path, err)
-	}
-
-	if inPlace {
-		outFile, err := os.OpenFile(filepath.Clean(path), os.O_WRONLY|os.O_TRUNC, 0644)
-		if err != nil {
-			return fmt.Errorf("failed to open %s for writing: %w", path, err)
-		}
-		defer outFile.Close()
-
-		_, err = io.Copy(outFile, &buf)
-		return err
-	}
-
-	_, err = io.Copy(os.Stdout, &buf)
-	return err
 }
