@@ -2,173 +2,243 @@ package lintmd
 
 import (
 	"bytes"
+	"fmt"
+	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/extension"
+	"github.com/yuin/goldmark/parser"
 )
 
-func TestNew(t *testing.T) {
-	lineWidth := 80
-	f := New(lineWidth)
-	if f == nil {
-		t.Fatal("expected non-nil Formatter")
+func mustFormat(t *testing.T, in string, width int) string {
+	t.Helper()
+	var out bytes.Buffer
+	if err := New(width).Format(strings.NewReader(in), &out); err != nil {
+		t.Fatalf("Format(%q) error: %v", in, err)
 	}
-	if f.LineWidth != lineWidth {
-		t.Errorf("expected LineWidth to be %d, got %d", lineWidth, f.LineWidth)
+	return out.String()
+}
+
+// corpus exercises the feature set the formatter is expected to preserve.
+var corpus = []string{
+	"# Heading one\n## Heading two\n### Heading three\n",
+	"Title\n=====\n\nSub\n---\n",
+	"A paragraph with **bold**, *italic*, `code`, and a [link](https://example.com/x).\n",
+	"Nested **bold *and italic* text** here.\n",
+	"A [reference][id] link.\n\n[id]: https://example.com \"title\"\n",
+	"An image ![alt text](img.png) and ~~strikethrough~~.\n",
+	"An autolink <https://example.com/a/b> and email <a@b.com>.\n",
+	"A hard break here  \nand a backslash one\\\nand a soft\nbreak.\n",
+	"1. First\n2. Second\n   - nested a\n   - nested b\n3. Third\n",
+	"3. three\n4. four\n",
+	"- [x] done\n- [ ] todo\n",
+	"- loose\n\n- list\n",
+	"> A blockquote with enough words to wrap across the configured width for sure.\n>\n> > A nested quote.\n",
+	"| Name | Age | City |\n|:---|:---:|---:|\n| Alice | 30 | NYC |\n| Bob | 5 | LA |\n",
+	"```go\nfunc main() {\n\tprintln(\"hi\")\n}\n```\n",
+	"    indented code\n    line two\n",
+	"<div>\n  <span>raw html</span>\n</div>\n",
+	"Inline <b>html</b> stays.\n",
+	"---\n\n***\n\n___\n",
+	"Trailing paragraph.\n",
+	"A very long paragraph that should be reflowed onto several lines when rendered with a narrow line width setting.\n",
+	"文字 段落 里 有 中文 字符 需 要 正确 换 行 处理 才 行 如果 宽度 不 够 就 要 折 行 显示。\n",
+	"`code with spaces` and ``a backtick ` inside`` mixed with text.\n",
+	"Escaped \\*not emphasis\\* and \\_not\\_ and \\#not heading\\#.\n",
+	"Entities: AT&amp;T and &copy; and &#169;.\n",
+	"An inline <span class=\"x y\">span with spaces</span> in prose.\n",
+	"A paragraph with an inline <br> tag and a comment <!-- hello world --> too.\n",
+	"1. one\n   1. nested one\n   2. nested two\n2. two\n\n   A second paragraph in item two.\n",
+	"- outer\n  > a quote inside a list item that is long enough to wrap around\n",
+	"* a\n+ b\n- c\n",
+	"| short | a much longer header |\n|---|---|\n| `code` in cell | text with **bold** |\n",
+	"[link with title](https://example.com \"the title\") and ![img](i.png \"t\").\n",
+	"A [link whose label is long enough to wrap](https://example.com/destination/that/is/long).\n",
+	"Term with trailing spaces   \nnext line.\n",
+	"> quote one\n>\n> quote two\n>\n> > nested\n",
+}
+
+func TestIdempotent(t *testing.T) {
+	for i, in := range corpus {
+		for _, width := range []int{0, 20, 40, 80} {
+			once := mustFormat(t, in, width)
+			twice := mustFormat(t, once, width)
+			if once != twice {
+				t.Errorf("case %d width %d not idempotent:\n--- once ---\n%s\n--- twice ---\n%s", i, width, once, twice)
+			}
+		}
 	}
 }
 
-func TestWordWrap(t *testing.T) {
-	tests := []struct {
-		name       string
-		text       string
-		isListItem bool
-		indent     int
-		lineWidth  int
-		want       string
-	}{
-		{
-			name:       "empty text",
-			text:       "",
-			isListItem: false,
-			indent:     0,
-			lineWidth:  80,
-			want:       "",
-		},
-		{
-			name:       "simple line without wrapping",
-			text:       "hello world",
-			isListItem: false,
-			indent:     0,
-			lineWidth:  80,
-			want:       "hello world",
-		},
-		{
-			name:       "wrap simple line",
-			text:       "hello world coding is fun",
-			isListItem: false,
-			indent:     0,
-			lineWidth:  15,
-			want:       "hello world\ncoding is fun",
-		},
-		{
-			name:       "wrap list item line with indent",
-			text:       "hello world coding is fun",
-			isListItem: true,
-			indent:     2,
-			lineWidth:  15,
-			// indent is 2, so prefix for subsequent lines is 2+2=4 spaces.
-			// line 1 starts with f.indent=2 spaces in wordWrap logic?
-			// Wait, f.wordWrap does:
-			// currentLen = f.indent
-			// result.WriteString(words[0])
-			// currentLen += len(words[0])
-			// If isListItem is true:
-			// subsequentPrefix = "    " (4 spaces)
-			// currentLen for "hello" is 2 + 5 = 7.
-			// Next word is "world". currentLen + 1 + 5 = 13 <= 15. -> "hello world", currentLen = 13.
-			// Next word is "coding". 13 + 1 + 6 = 20 > 15. -> wrapped.
-			// Wrapped: result.WriteString("\n" + subsequentPrefix + "coding") -> currentLen = 4 + 6 = 10.
-			// Next word is "is". 10 + 1 + 2 = 13 <= 15. -> "coding is", currentLen = 13.
-			// Next word is "fun". 13 + 1 + 3 = 17 > 15. -> wrapped.
-			// Wrapped: result.WriteString("\n" + subsequentPrefix + "fun") -> currentLen = 4 + 3 = 7.
-			// Let's verify this expected output.
-			want: "hello world\n    coding is\n    fun",
-		},
+func TestSemanticsPreserved(t *testing.T) {
+	for i, in := range corpus {
+		for _, width := range []int{0, 30, 80} {
+			out := mustFormat(t, in, width)
+			_, bodyIn, _ := splitFrontMatter([]byte(in))
+			_, bodyOut, _ := splitFrontMatter([]byte(out))
+			want := normalizeHTML(renderHTML(string(bodyIn)))
+			got := normalizeHTML(renderHTML(string(bodyOut)))
+			if want != got {
+				t.Errorf("case %d width %d changed semantics:\ninput:  %q\noutput: %q\nwant HTML: %s\ngot  HTML: %s",
+					i, width, in, out, want, got)
+			}
+		}
 	}
+}
 
+func TestSplitFrontMatter(t *testing.T) {
+	tests := []struct {
+		name     string
+		in       string
+		wantFM   string
+		wantBody string
+		ok       bool
+	}{
+		{name: "none", in: "# Hi\n", wantBody: "# Hi\n"},
+		{name: "yaml", in: "---\ntitle: x\n---\nbody\n", wantFM: "---\ntitle: x\n---\n", wantBody: "body\n", ok: true},
+		{name: "toml", in: "+++\nx = 1\n+++\nbody\n", wantFM: "+++\nx = 1\n+++\n", wantBody: "body\n", ok: true},
+		{name: "yaml dots close", in: "---\na: 1\n...\nbody\n", wantFM: "---\na: 1\n...\n", wantBody: "body\n", ok: true},
+		{name: "unterminated", in: "---\nnot closed\n", wantBody: "---\nnot closed\n"},
+		{name: "thematic break not front matter", in: "---\n***\n", wantBody: "---\n***\n"},
+	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := New(tt.lineWidth)
-			f.indent = tt.indent
-			got := f.wordWrap(tt.text, tt.isListItem)
-			if got != tt.want {
-				t.Errorf("wordWrap() = %q, want %q", got, tt.want)
+			fm, body, ok := splitFrontMatter([]byte(tt.in))
+			if ok != tt.ok {
+				t.Fatalf("ok = %v, want %v", ok, tt.ok)
+			}
+			if string(fm) != tt.wantFM {
+				t.Errorf("fm = %q, want %q", fm, tt.wantFM)
+			}
+			if string(body) != tt.wantBody {
+				t.Errorf("body = %q, want %q", body, tt.wantBody)
 			}
 		})
 	}
 }
 
-func TestFormat(t *testing.T) {
+func TestFrontMatterPreserved(t *testing.T) {
+	cases := []string{
+		"---\ntitle: Hi\ntags: [a, b]\n---\n\n# Heading\n\nBody.\n",
+		"+++\ntitle = \"Hi\"\n+++\n\nBody.\n",
+		"---\na: 1\n...\n\nBody.\n",
+	}
+	for _, in := range cases {
+		out := mustFormat(t, in, 40)
+		if !strings.HasPrefix(out, in[:4]) {
+			t.Errorf("front matter not preserved at start:\ninput:  %q\noutput: %q", in, out)
+		}
+		if got := mustFormat(t, out, 40); got != out {
+			t.Errorf("front matter formatting not idempotent:\ninput:  %q\noutput: %q\nsecond: %q", in, out, got)
+		}
+	}
+}
+
+func TestReflow(t *testing.T) {
 	tests := []struct {
-		name      string
-		input     string
-		lineWidth int
-		want      string
+		name  string
+		width int
+		in    string
+		want  string
 	}{
 		{
-			name:      "Headings and standard spacing",
-			input:     "# Heading 1\n## Heading 2\n### Heading 3",
-			lineWidth: 80,
-			want:      "# Heading 1\n\n## Heading 2\n\n### Heading 3\n\n",
+			name:  "simple wrap",
+			width: 20,
+			in:    "alpha beta gamma delta epsilon zeta\n",
+			want:  "alpha beta gamma\ndelta epsilon zeta\n",
 		},
 		{
-			name:      "Paragraph formatting and wrapping",
-			input:     "This is a very long paragraph that should be wrapped because the line width is set to thirty.",
-			lineWidth: 30,
-			want:      "This is a very long paragraph\nthat should be wrapped because\nthe line width is set to\nthirty.\n\n",
+			name:  "no wrap when disabled",
+			width: 0,
+			in:    "alpha beta gamma delta epsilon zeta\n",
+			want:  "alpha beta gamma delta epsilon zeta\n",
 		},
 		{
-			name:      "Fenced code blocks are pristine",
-			input:     "Some intro paragraph.\n\n```go\nfunc main() {\n\tfmt.Println(\"Hello\")\n}\n```\n\nSome outro.",
-			lineWidth: 30,
-			want:      "Some intro paragraph.\n\n```go\nfunc main() {\n\tfmt.Println(\"Hello\")\n}\n```\n\nSome outro.\n\n",
+			name:  "list continuation is indented",
+			width: 20,
+			in:    "- alpha beta gamma delta epsilon\n",
+			want:  "- alpha beta gamma\n  delta epsilon\n",
 		},
 		{
-			name:      "Lists with simple nested items",
-			input:     "- Item 1\n- Item 2\n  - Nested Item 2a\n  - Nested Item 2b",
-			lineWidth: 80,
-			want:      "- Item 1\n  - Item 2    - Nested Item 2a\n    - Nested Item 2b\n\n\n",
+			name:  "blockquote continuation keeps marker",
+			width: 20,
+			in:    "> alpha beta gamma delta epsilon\n",
+			want:  "> alpha beta gamma\n> delta epsilon\n",
 		},
 		{
-			name:      "Link formatting to reference format",
-			input:     "Check out [Google](https://google.com) and [GitHub](https://github.com) here.",
-			lineWidth: 80,
-			want:      "Check out [Google][ref1] and [GitHub][ref2] here.\n\n[ref1]: https://google.com\n[ref2]: https://github.com\n\n",
+			name:  "code span is atomic",
+			width: 30,
+			in:    "see `a very long code span` now\n",
+			want:  "see `a very long code span`\nnow\n",
 		},
 		{
-			name:      "inline pre",
-			input:     "`foo` is wonderful",
-			lineWidth: 80,
-			want:      "`foo` is wonderful\n\n",
+			name:  "long url is not broken",
+			width: 20,
+			in:    "see https://example.com/some/very/long/path now\n",
+			want:  "see\n<https://example.com/some/very/long/path>\nnow\n",
 		},
 		{
-			name:      "Link formatting inside a list item",
-			input:     "- A list item with [Google](https://google.com) inside.",
-			lineWidth: 80,
-			want:      "- A list item with [Google][ref1] inside.\n\n    [ref1]: https://google.com\n\n",
+			name:  "hard break preserved",
+			width: 40,
+			in:    "aaa bbb  \nccc ddd\n",
+			want:  "aaa bbb\\\nccc ddd\n",
 		},
 		{
-			name: "Table formatting",
-			input: `| Header 1 | Header 2 | Header 3 |
-| :--- | ---: | :---: |
-| Cell 1 | Cell 2 | Cell 3 |`,
-			lineWidth: 80,
-			want: `| Header 1 | Header 2 | Header 3 |
-| :--- | ---: | :---: |
-| Cell 1 | Cell 2 | Cell 3 |
-
-`,
-		},
-		{
-			name:      "Inline formats",
-			input:     "This contains *emphasis*, **strong**, and `inline code`.",
-			lineWidth: 80,
-			want:      "This contains *emphasis*, **strong**, and `inline code`.\n\n",
+			name:  "table not reflowed",
+			width: 15,
+			in:    "| a | b |\n|---|---|\n| 1 | 2 |\n",
+			want:  "| a | b |\n|---|---|\n| 1 | 2 |\n",
 		},
 	}
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := New(tt.lineWidth)
-			var buf bytes.Buffer
-			err := f.Format(strings.NewReader(tt.input), &buf)
-			if err != nil {
-				t.Fatalf("Format() returned error: %v", err)
-			}
-			got := buf.String()
+			got := mustFormat(t, tt.in, tt.width)
 			if got != tt.want {
-				t.Errorf("Format() =\n%q\nwant:\n%q", got, tt.want)
+				t.Errorf("Format() =\n%q\nwant\n%q", got, tt.want)
 			}
 		})
 	}
+}
+
+// --- semantic-comparison helpers ---
+
+func renderHTML(src string) string {
+	md := goldmark.New(
+		goldmark.WithExtensions(extension.GFM),
+		goldmark.WithParserOptions(parser.WithAttribute()),
+	)
+	var buf bytes.Buffer
+	if err := md.Convert([]byte(src), &buf); err != nil {
+		return "ERROR: " + err.Error()
+	}
+	return buf.String()
+}
+
+var (
+	rePre  = regexp.MustCompile(`(?s)<pre>.*?</pre>`)
+	reCode = regexp.MustCompile(`(?s)<code>.*?</code>`)
+	reNul  = regexp.MustCompile(`\x00(\d+)\x00`)
+	reWS   = regexp.MustCompile(`\s+`)
+)
+
+// normalizeHTML collapses whitespace differences between two semantically
+// equivalent HTML renderings while protecting the contents of <pre> and
+// <code>, where whitespace is significant. Soft line breaks render as newlines
+// or spaces depending on context, so raw HTML cannot be compared directly.
+func normalizeHTML(s string) string {
+	var protected []string
+	save := func(m string) string {
+		protected = append(protected, m)
+		return fmt.Sprintf("\x00%d\x00", len(protected)-1)
+	}
+	s = rePre.ReplaceAllStringFunc(s, save)
+	s = reCode.ReplaceAllStringFunc(s, save)
+	s = reWS.ReplaceAllString(strings.TrimSpace(s), " ")
+	return reNul.ReplaceAllStringFunc(s, func(m string) string {
+		var idx int
+		fmt.Sscanf(m, "\x00%d\x00", &idx)
+		return protected[idx]
+	})
 }
