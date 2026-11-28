@@ -13,14 +13,23 @@ does not change a document's meaning.
 lintmd [FLAGS] [PATH...]
 ```
 
-* Reads stdin and writes stdout when no path is given.
-* Walks each path recursively and formats `*.md` files.
-* `-w, --width N` — target prose width (default 80; `0` disables reflow).
-* `-i, --in-place` — rewrite files in place (not allowed with stdin).
+* Reads stdin and writes the formatted result to stdout when no path is
+  given.
+* Walks each path recursively and formats `*.md` files. A file named directly
+  is formatted regardless of extension.
+* `--width N` — target prose width (default 80; `0` disables reflow).
+* `-l, --list` — list files whose formatting differs; does not write.
+* `-w, --write` — rewrite files in place instead of printing to stdout (not
+  allowed with stdin).
+* `-l` and `-w` may be combined, and `-h`/`--help` prints usage.
+
+By default the formatted document is written to stdout. The modes mirror
+`gofmt`.
 
 ```
 lintmd README.md
-lintmd -w 100 -i docs/
+lintmd --width 100 -w docs/
+lintmd -l .            # list files that need formatting
 ```
 
 ## What it does
