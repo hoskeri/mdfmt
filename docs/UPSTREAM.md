@@ -1,14 +1,14 @@
 # Upstream bug log
 
-`internal/mdrender` is forked from
+`pkg/internal/mdrender` is forked from
 [`github.com/Kunde21/markdownfmt/v3`](https://github.com/Kunde21/markdownfmt)
 (v3.1.0, MIT). This file tracks concrete bugs found in that version while
-validating lintmd against a 4000-file real-world Markdown corpus. Each entry
+validating mdfmt against a 4000-file real-world Markdown corpus. Each entry
 has a minimal input and the corrected output; they are good candidates for
 upstream pull requests.
 
 Legend: **fixed locally** = the behavior is corrected in
-`internal/mdrender`; **open** = still differs and is documented as a known
+`pkg/internal/mdrender`; **open** = still differs and is documented as a known
 limitation.
 
 ## 1. Code spans corrupt content (fixed locally)
@@ -132,5 +132,5 @@ These remain and are documented rather than fixed:
   trailing backslash. Visually identical; the HTML string differs.
 * **HTML attribute order** for heading attributes is normalized (`id` first),
   which differs from goldmark's source order. HTML attributes are unordered.
-* **Front matter** is not understood by the renderer; lintmd preserves it
+* **Front matter** is not understood by the renderer; mdfmt preserves it
   verbatim outside the parse/render pipeline.

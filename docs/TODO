@@ -2,9 +2,9 @@
 
 ## Layout
 
-- [ ] Rename this package from mdlint to mdfmt.
+- [x] Rename this package from mdlint to mdfmt.
 
-- [ ] Clean up the top level directory, move most files to pkg, pkg/internal etc.
+- [x] Clean up the top level directory, move most files to pkg, pkg/internal etc.
       Leave a top level mdfmt.go to expose the top level public interface.
 
 ## Features

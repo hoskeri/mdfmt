@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hoskeri/lintmd"
+	"github.com/hoskeri/mdfmt"
 )
 
 const dirty = "#  Heading\n\n*  a\n*  b\n"
@@ -15,7 +15,7 @@ const dirty = "#  Heading\n\n*  a\n*  b\n"
 func formatted(t *testing.T, in string) string {
 	t.Helper()
 	var buf bytes.Buffer
-	if err := lintmd.New(80).Format(strings.NewReader(in), &buf); err != nil {
+	if err := mdfmt.New(80).Format(strings.NewReader(in), &buf); err != nil {
 		t.Fatalf("Format(%q) error: %v", in, err)
 	}
 	return buf.String()
@@ -197,7 +197,7 @@ func TestWidthFlag(t *testing.T) {
 		t.Fatalf("exit = %d, want 0 (stderr: %s)", code, stderr)
 	}
 	var buf bytes.Buffer
-	if err := lintmd.New(12).Format(strings.NewReader("one two three four five six seven eight nine ten\n"), &buf); err != nil {
+	if err := mdfmt.New(12).Format(strings.NewReader("one two three four five six seven eight nine ten\n"), &buf); err != nil {
 		t.Fatal(err)
 	}
 	if stdout != buf.String() {

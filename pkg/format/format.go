@@ -1,15 +1,16 @@
-// Package lintmd formats Markdown documents to a deterministic, human-readable
-// layout: prose is reflowed to a configurable width, tables are aligned, and
-// lists/blockquotes/emphasis are normalized. Formatting is idempotent and
-// preserves document semantics.
-package lintmd
+// Package format implements the mdfmt formatting engine: prose is reflowed to
+// a configurable width, tables are aligned, and lists/blockquotes/emphasis are
+// normalized. Formatting is idempotent and preserves document semantics.
+//
+// It is the implementation behind the public github.com/hoskeri/mdfmt API.
+package format
 
 import (
 	"bytes"
 	"fmt"
 	"io"
 
-	"github.com/hoskeri/lintmd/internal/mdrender"
+	"github.com/hoskeri/mdfmt/pkg/internal/mdrender"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"

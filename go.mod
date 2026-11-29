@@ -1,4 +1,4 @@
-module github.com/hoskeri/lintmd
+module github.com/hoskeri/mdfmt
 
 go 1.26.4
 

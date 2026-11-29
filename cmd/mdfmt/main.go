@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/hoskeri/lintmd"
+	"github.com/hoskeri/mdfmt"
 	"github.com/spf13/pflag"
 )
 
@@ -16,20 +16,20 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
-// run executes lintmd with the given arguments and streams, returning a process
+// run executes mdfmt with the given arguments and streams, returning a process
 // exit code. It follows gofmt's mode conventions: by default the formatted
 // result is written to stdout, -l lists files that differ, and -w rewrites
 // files in place. The two modes may be combined.
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	fs := pflag.NewFlagSet("lintmd", pflag.ContinueOnError)
+	fs := pflag.NewFlagSet("mdfmt", pflag.ContinueOnError)
 	fs.SetOutput(stderr)
 
 	width := fs.Int("width", 80, "Line width limit for word wrapping paragraphs (0 disables reflow)")
-	list := fs.BoolP("list", "l", false, "list files whose formatting differs from lintmd's")
+	list := fs.BoolP("list", "l", false, "list files whose formatting differs from mdfmt's")
 	write := fs.BoolP("write", "w", false, "write result to (source) file instead of stdout")
 
 	fs.Usage = func() {
-		fmt.Fprintf(stderr, "usage: lintmd [flags] [path ...]\n\nFlags:\n")
+		fmt.Fprintf(stderr, "usage: mdfmt [flags] [path ...]\n\nFlags:\n")
 		fs.PrintDefaults()
 	}
 
@@ -41,7 +41,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	formatter := lintmd.New(*width)
+	formatter := mdfmt.New(*width)
 	paths := fs.Args()
 
 	if len(paths) == 0 {
@@ -50,7 +50,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return 2
 		}
 		if err := process("<standard input>", stdin, formatter, *list, false, stdout); err != nil {
-			fmt.Fprintf(stderr, "lintmd: %v\n", err)
+			fmt.Fprintf(stderr, "mdfmt: %v\n", err)
 			return 2
 		}
 		return 0
@@ -76,7 +76,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return process(path, nil, formatter, *list, *write, stdout)
 		})
 		if err != nil {
-			fmt.Fprintf(stderr, "lintmd: %v\n", err)
+			fmt.Fprintf(stderr, "mdfmt: %v\n", err)
 			exit = 2
 		}
 	}
@@ -87,7 +87,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 // non-nil. When list is set the file's name is printed if its formatting
 // differs; when write is set the file is rewritten in place. If neither is set
 // the formatted document is written to out.
-func process(filename string, in io.Reader, formatter *lintmd.Formatter, list, write bool, out io.Writer) error {
+func process(filename string, in io.Reader, formatter *mdfmt.Formatter, list, write bool, out io.Writer) error {
 	var src []byte
 	var perm os.FileMode
 
