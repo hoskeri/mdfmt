@@ -1,0 +1,21 @@
+# TODO
+
+## Layout
+
+- [ ] Rename this package from mdlint to mdfmt.
+
+- [ ] Clean up the top level directory, move most files to pkg, pkg/internal etc.
+      Leave a top level mdfmt.go to expose the top level public interface.
+
+## Features
+
+- [ ] Table formatting. The contents of tables are never wrapped. Support auto-aligning columns
+      so tables read well in markdown source.
+
+- [ ] Make directory tree walking and filtering of the library interface. Use
+      github.com/spf13/afero. Stdlib currently does not support write interfaces,
+      we'll switch to stdlib when it does.
+
+      The goal here is to support convenient use as a library.
+
+- [ ] Cap concurrent memory use. Refuse to read/write files above a limit.
