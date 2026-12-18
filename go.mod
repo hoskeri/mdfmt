@@ -1,6 +1,6 @@
 module github.com/hoskeri/mdfmt
 
-go 1.26.4
+go 1.27.4
 
 require (
 	github.com/mattn/go-runewidth v0.0.31
