@@ -15,7 +15,7 @@
 
   The goal here is to support convenient use as a library.
 
-- [ ] Support use as an automatic formatter for vi(m) AI agents and in CI.
+- [X] Support use as an automatic formatter for vi(m) AI agents and in CI.
       Conservatively add features to this module if needed to support these use
       cases.
 

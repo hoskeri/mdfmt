@@ -1,8 +1,8 @@
 # mdfmt
 
 `mdfmt` is a deterministic Markdown formatter that makes documents
-human-readable: it reflows prose to a line width, aligns tables, and
-normalizes lists, blockquotes, emphasis, and code.
+human-readable: it reflows prose to a line width, aligns tables, and normalizes
+lists, blockquotes, emphasis, and code.
 
 It is designed to be **safe to run repeatedly**: formatting is idempotent and
 does not change a document's meaning.
@@ -13,23 +13,33 @@ does not change a document's meaning.
 mdfmt [FLAGS] [PATH...]
 ```
 
-* Reads stdin and writes the formatted result to stdout when no path is
-  given.
-* Walks each path recursively and formats `*.md` files. A file named directly
-  is formatted regardless of extension.
+* Reads stdin and writes the formatted result to stdout when no path is given.
+* Walks each path recursively and formats `*.md` files. A file named directly is
+  formatted regardless of extension.
 * `--width N` — target prose width (default 80; `0` disables reflow).
 * `-l, --list` — list files whose formatting differs; does not write.
 * `-w, --write` — rewrite files in place instead of printing to stdout (not
   allowed with stdin).
-* `-l` and `-w` may be combined, and `-h`/`--help` prints usage.
+* `--check` — exit with status 1 if any file needs reformatting; does not write.
+  This is the conventional CI mode and is quiet unless combined with `-l` or `--diff`.
+* `--diff` — print a unified diff for each file that needs reformatting.
+* `--exclude GLOB` — skip matching paths while walking a directory. Matches the
+  base name, or the path relative to the walk root when the pattern contains a `/`.
+  Repeatable.
+* `-l`, `-w`, `--check`, and `--diff` may be combined, and `-h`/`--help` prints
+  usage.
 
-By default the formatted document is written to stdout. The modes mirror
-`gofmt`.
+By default the formatted document is written to stdout, even when it is
+unchanged; this makes `mdfmt` safe to use as an editor's `formatprg`. The
+listing and writing modes mirror `gofmt`. While walking a directory, hidden
+directories and the conventional dependency directories `node_modules` and `vendor`
+are skipped.
 
 ```
 mdfmt README.md
 mdfmt --width 100 -w docs/
-mdfmt -l .            # list files that need formatting
+mdfmt -l .                     # list files that need formatting
+mdfmt --check --diff .         # CI: show what would change, fail if any
 ```
 
 ## What it does
@@ -37,8 +47,8 @@ mdfmt -l .            # list files that need formatting
 * Reflows paragraph, list-item, and blockquote prose to the configured width,
   using display-width accounting (CJK/emoji aware).
 * Aligns and pads GFM tables by column width.
-* Normalizes headings, list markers/indentation, ordered numbering, task
-  lists, blockquotes, thematic breaks, emphasis, and code fences.
+* Normalizes headings, list markers/indentation, ordered numbering, task lists,
+  blockquotes, thematic breaks, emphasis, and code fences.
 * Inlines reference links and images; drops the now-dead definitions.
 * Preserves a leading YAML (`---`) or TOML (`+++`) front matter block verbatim.
 * Leaves code blocks, raw HTML, link destinations, and tables untouched by
@@ -61,13 +71,12 @@ Known limitations are tracked in [docs/UPSTREAM.md](docs/UPSTREAM.md).
 * `pkg/format` — formatting engine: front matter split → goldmark parse →
   Markdown render. `format.go` holds the pipeline; `frontmatter.go` handles
   YAML/TOML front matter detection and verbatim preservation.
-* `pkg/internal/mdrender` — forked and extended Markdown renderer. Derived from
-  [`Kunde21/markdownfmt/v3`](https://github.com/Kunde21/markdownfmt) (MIT); see
-  `pkg/internal/mdrender/LICENSE`.
+* `pkg/internal/mdrender` — forked and extended Markdown renderer. Derived from [`Kunde21/markdownfmt/v3`](https://github.com/Kunde21/markdownfmt)
+  (MIT); see `pkg/internal/mdrender/LICENSE`.
 * `cmd/mdfmt` — command-line interface.
 
-The renderer sits on a goldmark parser (GFM extensions) and adds a
-width-aware reflow writer plus the fixes listed in `docs/UPSTREAM.md`.
+The renderer sits on a goldmark parser (GFM extensions) and adds a width-aware
+reflow writer plus the fixes listed in `docs/UPSTREAM.md`.
 
 ## Development
 

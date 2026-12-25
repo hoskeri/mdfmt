@@ -204,3 +204,132 @@ func TestWidthFlag(t *testing.T) {
 		t.Fatalf("stdout = %q, want %q", stdout, buf.String())
 	}
 }
+
+func TestStdinCleanStillOutputs(t *testing.T) {
+	// Editors call mdfmt as formatprg; an already-formatted buffer must still
+	// be echoed, not replaced with nothing.
+	clean := formatted(t, dirty)
+	code, stdout, stderr := call(nil, clean)
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0 (stderr: %s)", code, stderr)
+	}
+	if stdout != clean {
+		t.Fatalf("stdout = %q, want %q", stdout, clean)
+	}
+}
+
+func TestDefaultCleanFileStillOutputs(t *testing.T) {
+	dir := t.TempDir()
+	clean := formatted(t, dirty)
+	path := writeFile(t, dir, "clean.md", clean)
+
+	code, stdout, stderr := call([]string{path}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0 (stderr: %s)", code, stderr)
+	}
+	if stdout != clean {
+		t.Fatalf("stdout = %q, want %q", stdout, clean)
+	}
+}
+
+func TestCheck(t *testing.T) {
+	dir := t.TempDir()
+	dirtyPath := writeFile(t, dir, "dirty.md", dirty)
+
+	code, stdout, stderr := call([]string{"--check", dir}, "")
+	if code != 1 {
+		t.Fatalf("exit = %d, want 1 (stderr: %s)", code, stderr)
+	}
+	if stdout != "" {
+		t.Fatalf("stdout = %q, want empty", stdout)
+	}
+	// --check must not modify the file.
+	if got, err := os.ReadFile(dirtyPath); err != nil || string(got) != dirty {
+		t.Fatalf("dirty.md was modified: %q (err %v)", got, err)
+	}
+
+	// A tree that is already formatted passes.
+	cleanDir := t.TempDir()
+	writeFile(t, cleanDir, "clean.md", formatted(t, dirty))
+	if code, _, stderr := call([]string{"--check", cleanDir}, ""); code != 0 {
+		t.Fatalf("clean exit = %d, want 0 (stderr: %s)", code, stderr)
+	}
+}
+
+func TestCheckWithList(t *testing.T) {
+	dir := t.TempDir()
+	path := writeFile(t, dir, "dirty.md", dirty)
+
+	code, stdout, stderr := call([]string{"--check", "-l", dir}, "")
+	if code != 1 {
+		t.Fatalf("exit = %d, want 1 (stderr: %s)", code, stderr)
+	}
+	if stdout != path+"\n" {
+		t.Fatalf("stdout = %q, want %q", stdout, path+"\n")
+	}
+}
+
+func TestCheckStdin(t *testing.T) {
+	if code, _, _ := call([]string{"--check"}, dirty); code != 1 {
+		t.Fatalf("dirty exit = %d, want 1", code)
+	}
+	if code, _, _ := call([]string{"--check"}, formatted(t, dirty)); code != 0 {
+		t.Fatalf("clean exit = %d, want 0", code)
+	}
+}
+
+func TestDiff(t *testing.T) {
+	dir := t.TempDir()
+	path := writeFile(t, dir, "dirty.md", dirty)
+
+	code, stdout, stderr := call([]string{"--diff", path}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0 (stderr: %s)", code, stderr)
+	}
+	for _, want := range []string{
+		"--- " + path,
+		"+++ " + path,
+		"@@",
+		"-#  Heading",
+		"+# Heading",
+	} {
+		if !strings.Contains(stdout, want) {
+			t.Fatalf("diff missing %q:\n%s", want, stdout)
+		}
+	}
+}
+
+func TestDefaultsSkipDependencyDirs(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "top.md", dirty)
+	nm := filepath.Join(dir, "node_modules")
+	if err := os.MkdirAll(nm, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, nm, "dep.md", dirty)
+
+	code, stdout, stderr := call([]string{"-l", dir}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0 (stderr: %s)", code, stderr)
+	}
+	if strings.Contains(stdout, "node_modules") {
+		t.Fatalf("node_modules was walked: %q", stdout)
+	}
+}
+
+func TestExclude(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "keep.md", dirty)
+	writeFile(t, dir, "skip.md", dirty)
+
+	code, stdout, stderr := call([]string{"-l", "--exclude", "skip.md", dir}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0 (stderr: %s)", code, stderr)
+	}
+	if !strings.Contains(stdout, "keep.md") {
+		t.Fatalf("keep.md missing from %q", stdout)
+	}
+	if strings.Contains(stdout, "skip.md") {
+		t.Fatalf("skip.md was not excluded: %q", stdout)
+	}
+}
