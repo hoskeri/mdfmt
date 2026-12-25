@@ -333,3 +333,29 @@ func TestExclude(t *testing.T) {
 		t.Fatalf("skip.md was not excluded: %q", stdout)
 	}
 }
+
+func TestMaxSize(t *testing.T) {
+	dir := t.TempDir()
+	path := writeFile(t, dir, "doc.md", dirty)
+
+	code, _, stderr := call([]string{"--max-size", "4", path}, "")
+	if code != 2 {
+		t.Fatalf("exit = %d, want 2", code)
+	}
+	if !strings.Contains(stderr, "too large") {
+		t.Fatalf("stderr = %q, want a size-limit error", stderr)
+	}
+}
+
+func TestBinaryInputRejected(t *testing.T) {
+	dir := t.TempDir()
+	path := writeFile(t, dir, "doc.md", "text\x00binary\n")
+
+	code, _, stderr := call([]string{path}, "")
+	if code != 2 {
+		t.Fatalf("exit = %d, want 2", code)
+	}
+	if !strings.Contains(stderr, "not text") {
+		t.Fatalf("stderr = %q, want a not-text error", stderr)
+	}
+}

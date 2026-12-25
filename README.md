@@ -26,6 +26,8 @@ mdfmt [FLAGS] [PATH...]
 * `--exclude GLOB` — skip matching paths while walking a directory. Matches the
   base name, or the path relative to the walk root when the pattern contains a `/`.
   Repeatable.
+* `--max-size BYTES` — refuse inputs larger than this (default 10 MiB; a
+  negative value disables the limit).
 * `-l`, `-w`, `--check`, and `--diff` may be combined, and `-h`/`--help` prints
   usage.
 
@@ -53,6 +55,8 @@ mdfmt --check --diff .         # CI: show what would change, fail if any
 * Preserves a leading YAML (`---`) or TOML (`+++`) front matter block verbatim.
 * Leaves code blocks, raw HTML, link destinations, and tables untouched by
   reflow.
+* Bounds memory by refusing inputs above `MaxInputBytes` (default 10 MiB) and
+  inputs that do not look like text (a NUL byte or invalid UTF-8).
 
 ## Guarantees
 
@@ -62,6 +66,9 @@ mdfmt --check --diff .         # CI: show what would change, fail if any
   comparing (see `pkg/format/format_test.go`).
 * **No dropped content.** Constructs the renderer does not understand cause a
   returned error rather than silent data loss.
+* **Bounded input.** Documents larger than `Formatter.MaxInputBytes` and
+  non-text data are rejected with `ErrTooLarge` and `ErrNotText` rather than
+  read into memory or silently corrupted.
 
 Known limitations are tracked in [docs/UPSTREAM.md](docs/UPSTREAM.md).
 

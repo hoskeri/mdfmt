@@ -12,6 +12,17 @@ import "github.com/hoskeri/mdfmt/pkg/format"
 // DefaultWidth is the default prose wrap width.
 const DefaultWidth = format.DefaultWidth
 
+// DefaultMaxInputBytes is the default maximum size of a single document.
+const DefaultMaxInputBytes = format.DefaultMaxInputBytes
+
+// Errors reported by Formatter.Format.
+var (
+	// ErrTooLarge is returned when an input exceeds MaxInputBytes.
+	ErrTooLarge = format.ErrTooLarge
+	// ErrNotText is returned when an input does not look like text.
+	ErrNotText = format.ErrNotText
+)
+
 // Formatter holds formatting configuration.
 type Formatter = format.Formatter
 

@@ -1,6 +1,7 @@
 package format
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -139,6 +140,40 @@ func TestRegressionLinkReferenceDefinitionsAtStart(t *testing.T) {
 	}
 	if strings.Contains(got, "[a]:") || strings.Contains(got, "[b]:") {
 		t.Errorf("dead link reference definitions were not inlined/dropped:\n%s", got)
+	}
+}
+
+func TestRegressionInputLimits(t *testing.T) {
+	f := New(80)
+	f.MaxInputBytes = 8
+
+	var out strings.Builder
+	if err := f.Format(strings.NewReader("# A heading that is far too large\n"), &out); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("err = %v, want ErrTooLarge", err)
+	}
+	if out.Len() != 0 {
+		t.Fatalf("wrote %q on error", out.String())
+	}
+
+	f.MaxInputBytes = -1
+	out.Reset()
+	if err := f.Format(strings.NewReader("# A heading\n"), &out); err != nil {
+		t.Fatalf("unlimited Format error: %v", err)
+	}
+}
+
+func TestRegressionNonTextInput(t *testing.T) {
+	f := New(80)
+	for name, in := range map[string]string{
+		"nul byte":      "text\x00more\n",
+		"invalid utf-8": "caf\xe9\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			var out strings.Builder
+			if err := f.Format(strings.NewReader(in), &out); !errors.Is(err, ErrNotText) {
+				t.Fatalf("err = %v, want ErrNotText", err)
+			}
+		})
 	}
 }
 

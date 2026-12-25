@@ -39,6 +39,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 
 	width := fs.Int("width", 80, "Line width limit for word wrapping paragraphs (0 disables reflow)")
+	maxSize := fs.Int("max-size", mdfmt.DefaultMaxInputBytes, "maximum input size in bytes; a negative value disables the limit")
 	list := fs.BoolP("list", "l", false, "list files whose formatting differs from mdfmt's")
 	write := fs.BoolP("write", "w", false, "write result to (source) file instead of stdout")
 	check := fs.Bool("check", false, "exit with status 1 if any file needs reformatting; does not write")
@@ -66,6 +67,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		excludes: *exclude,
 	}
 	formatter := mdfmt.New(*width)
+	formatter.MaxInputBytes = *maxSize
 	paths := fs.Args()
 
 	if len(paths) == 0 {
