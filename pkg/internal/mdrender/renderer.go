@@ -509,7 +509,24 @@ func (r *render) renderNode(node ast.Node, entering bool) (ast.WalkStatus, error
 		return ast.WalkSkipChildren, nil
 
 	// Blocks.
-	case *ast.Paragraph, *ast.TextBlock, *ast.List, *extAST.TableCell:
+	case *ast.Paragraph, *ast.TextBlock:
+		// The first block of a task list item starts with its checkbox; add
+		// the checkbox width to the indent so soft-wrapped continuation lines
+		// align with the item text rather than the marker. This extra indent
+		// is only applied to the first block: a later block indented that far
+		// after a blank line would be parsed as an indented code block.
+		extra := 0
+		if r.mr.listIndentStyle == ListIndentAligned {
+			extra = taskCheckBoxIndent(tnode)
+		}
+		if entering {
+			if extra > 0 {
+				r.w.PushIndent(bytes.Repeat(spaceChar, extra))
+			}
+		} else if extra > 0 {
+			r.w.PopIndent()
+		}
+	case *ast.List, *extAST.TableCell:
 		// Things that has no content, just children elements, go there.
 		break
 	case *ast.LinkReferenceDefinition:
@@ -693,6 +710,21 @@ func inTightListItem(node ast.Node) bool {
 	}
 	list, ok := li.Parent().(*ast.List)
 	return ok && list.IsTight
+}
+
+// taskCheckBoxIndent returns the rendered width of the GFM task list
+// checkbox when node is the first block of the list item that owns it, and 0
+// otherwise. The checkbox is written after the list marker, so adding its
+// width to the marker width aligns continuation lines with the item text.
+func taskCheckBoxIndent(node ast.Node) int {
+	li, ok := node.Parent().(*ast.ListItem)
+	if !ok || li.FirstChild() != node || node.FirstChild() == nil {
+		return 0
+	}
+	if _, ok := node.FirstChild().(*extAST.TaskCheckBox); ok {
+		return len("[ ] ")
+	}
+	return 0
 }
 
 func listItemMarkerChars(tnode *ast.ListItem) []byte {

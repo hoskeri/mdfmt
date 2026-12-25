@@ -142,6 +142,22 @@ func TestRegressionLinkReferenceDefinitionsAtStart(t *testing.T) {
 	}
 }
 
+func TestRegressionTaskListItemIndent(t *testing.T) {
+	// Wrapped lines of the first block must align with the item text that
+	// follows the GFM checkbox, not with the marker ("[ " column). A later
+	// paragraph stays at the marker column, since indenting it to the text
+	// column would turn it into an indented code block.
+	in := "- [ ] A task item whose first paragraph is long enough to wrap onto a second line here.\n\n  A later paragraph in the same item stays at the marker column.\n"
+	want := "- [ ] A task item whose first paragraph is long enough to wrap onto a second\n      line here.\n\n  A later paragraph in the same item stays at the marker column.\n"
+	got := mustFormat(t, in, 80)
+	if got != want {
+		t.Errorf("format(%q) = %q, want %q", in, got, want)
+	}
+	if twice := mustFormat(t, got, 80); twice != got {
+		t.Errorf("not idempotent: once %q twice %q", got, twice)
+	}
+}
+
 func TestRegressionTightListBlocks(t *testing.T) {
 	// These must stay tight (no blank line, no <p>) and separate blocks.
 	tests := []string{

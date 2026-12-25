@@ -2,20 +2,28 @@
 
 ## Layout
 
-- [x] Rename this package from mdlint to mdfmt.
+- [X] Rename this package from mdlint to mdfmt.
 
-- [x] Clean up the top level directory, move most files to pkg, pkg/internal etc.
-      Leave a top level mdfmt.go to expose the top level public interface.
+- [X] Clean up the top level directory, move most files to pkg, pkg/internal
+      etc. Leave a top level mdfmt.go to expose the top level public interface.
 
 ## Features
 
-- [ ] Table formatting. The contents of tables are never wrapped. Support auto-aligning columns
-      so tables read well in markdown source.
-
 - [ ] Make directory tree walking and filtering of the library interface. Use
-      github.com/spf13/afero. Stdlib currently does not support write interfaces,
-      we'll switch to stdlib when it does.
+      github.com/spf13/afero. Stdlib currently does not support write
+      interfaces, we'll switch to stdlib when it does.
 
-      The goal here is to support convenient use as a library.
+  The goal here is to support convenient use as a library.
+
+- [ ] Support use as an automatic formatter for vi(m) AI agents and in CI.
+      Conservatively add features to this module if needed to support these use
+      cases.
+
+## Safety
 
 - [ ] Cap concurrent memory use. Refuse to read/write files above a limit.
+- [ ] Implement reasonable limits on file sizes we can operate on. Refuse to
+      operate on files above a certain size, or if they appear to contain
+      non-text characters.
+- [ ] Table formatting. The contents of tables are never wrapped. Support
+      auto-aligning columns so tables read well in markdown source.
