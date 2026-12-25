@@ -26,5 +26,17 @@ var (
 // Formatter holds formatting configuration.
 type Formatter = format.Formatter
 
+// File is a single Markdown document visited by Formatter.Walk.
+type File = format.File
+
+// WalkFunc is called for every Markdown file visited by Formatter.Walk.
+type WalkFunc = format.WalkFunc
+
+// WalkOptions configures Formatter.Walk.
+type WalkOptions = format.WalkOptions
+
+// TreeOptions configures Formatter.FormatTree.
+type TreeOptions = format.TreeOptions
+
 // New creates a Formatter that reflows prose to lineWidth.
 func New(lineWidth int) *Formatter { return format.New(lineWidth) }

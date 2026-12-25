@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path"
 	"path/filepath"
-	"strings"
 
 	"github.com/hoskeri/mdfmt"
 	"github.com/spf13/pflag"
@@ -89,32 +87,36 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	exit := 0
 	changedAny := false
 	for _, target := range paths {
-		root := target
-		err := filepath.WalkDir(target, func(p string, d os.DirEntry, err error) error {
+		info, err := os.Stat(target)
+		if err != nil {
+			fmt.Fprintf(stderr, "mdfmt: %v\n", err)
+			exit = 2
+			continue
+		}
+		visit := func(name string, src, dst []byte) {
+			changed, err := emit(name, src, dst, opts, stdout)
 			if err != nil {
-				return err
-			}
-			if d.IsDir() {
-				if skipDir(root, p, d.Name(), opts.excludes) {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			// Explicit file arguments are always processed; files discovered
-			// while walking a directory must be Markdown and not excluded.
-			if p != target && !isMarkdown(p) {
-				return nil
-			}
-			if p != target && excludedPath(root, p, d.Name(), opts.excludes) {
-				return nil
-			}
-			changed, err := process(p, nil, formatter, opts, stdout)
-			if err != nil {
-				return err
+				fmt.Fprintf(stderr, "mdfmt: %v\n", err)
+				exit = 2
+				return
 			}
 			if changed {
 				changedAny = true
 			}
+		}
+		if !info.IsDir() {
+			// An explicit file argument is formatted regardless of extension.
+			changed, err := process(target, nil, formatter, opts, stdout)
+			if err != nil {
+				fmt.Fprintf(stderr, "mdfmt: %v\n", err)
+				exit = 2
+			} else if changed {
+				changedAny = true
+			}
+			continue
+		}
+		err = formatter.Walk(os.DirFS(target), ".", mdfmt.WalkOptions{Excludes: opts.excludes}, func(file mdfmt.File) error {
+			visit(filepath.Join(target, filepath.FromSlash(file.Path)), file.Src, file.Dst)
 			return nil
 		})
 		if err != nil {
@@ -132,23 +134,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 }
 
 // process formats a single document, reading from filename unless in is
-// non-nil. It reports whether the formatted result differs from the input.
-//
-// Depending on opts it may list the filename, print a unified diff, rewrite
-// the file in place, or (only when none of those modes is active and check is
-// unset) write the formatted document to out. The formatted document is
-// written even when it is unchanged, so stdout mirrors gofmt and is safe to
-// use from an editor's formatprg.
+// non-nil, and applies the active modes. It reports whether the formatted
+// result differs from the input.
 func process(filename string, in io.Reader, formatter *mdfmt.Formatter, opts options, out io.Writer) (bool, error) {
 	var src []byte
-	var perm os.FileMode
-
 	if in == nil {
-		info, err := os.Stat(filename)
-		if err != nil {
-			return false, err
-		}
-		perm = info.Mode().Perm()
+		var err error
 		if src, err = os.ReadFile(filename); err != nil {
 			return false, err
 		}
@@ -158,84 +149,39 @@ func process(filename string, in io.Reader, formatter *mdfmt.Formatter, opts opt
 			return false, err
 		}
 	}
-
-	var buf bytes.Buffer
-	if err := formatter.Format(bytes.NewReader(src), &buf); err != nil {
+	dst, err := formatter.FormatBytes(src)
+	if err != nil {
 		return false, err
 	}
-	formatted := buf.Bytes()
-	changed := !bytes.Equal(src, formatted)
+	return emit(filename, src, dst, opts, out)
+}
+
+// emit applies the active modes to an already-formatted document. When no
+// listing, diffing, or writing mode is active (and check is unset) the
+// formatted document is written to out, even when unchanged, so stdout
+// mirrors gofmt and is safe to use from an editor's formatprg.
+func emit(filename string, src, dst []byte, opts options, out io.Writer) (bool, error) {
+	changed := !bytes.Equal(src, dst)
 
 	if opts.list && changed {
 		fmt.Fprintln(out, filename)
 	}
 	if opts.diff && changed {
-		if _, err := out.Write(unifiedDiff(filename, src, filename, formatted)); err != nil {
+		if _, err := out.Write(unifiedDiff(filename, src, filename, dst)); err != nil {
 			return changed, err
 		}
 	}
 	if opts.write && changed {
-		return changed, os.WriteFile(filename, formatted, perm)
+		info, err := os.Stat(filename)
+		if err != nil {
+			return changed, err
+		}
+		return changed, os.WriteFile(filename, dst, info.Mode().Perm())
 	}
 	if !opts.list && !opts.check && !opts.write && !opts.diff {
-		if _, err := out.Write(formatted); err != nil {
+		if _, err := out.Write(dst); err != nil {
 			return changed, err
 		}
 	}
 	return changed, nil
-}
-
-func isHidden(name string) bool {
-	return name != "." && strings.HasPrefix(name, ".")
-}
-
-func isMarkdown(path string) bool {
-	return strings.EqualFold(filepath.Ext(path), ".md")
-}
-
-// defaultSkipDirs are conventional dependency directories whose Markdown is
-// not the user's to format.
-var defaultSkipDirs = map[string]bool{
-	"node_modules": true,
-	"vendor":       true,
-}
-
-// skipDir reports whether a directory discovered during a walk should not be
-// descended into.
-func skipDir(root, p, name string, excludes []string) bool {
-	if isHidden(name) || defaultSkipDirs[name] {
-		return true
-	}
-	return matchAny(root, p, name, excludes)
-}
-
-// excludedPath reports whether a file discovered during a walk should be
-// skipped.
-func excludedPath(root, p, name string, excludes []string) bool {
-	return matchAny(root, p, name, excludes)
-}
-
-// matchAny reports whether any exclude glob matches either the entry's base
-// name or its slash-separated path relative to the walk root. Patterns
-// containing a slash are matched against the relative path; all patterns are
-// also matched against the base name.
-func matchAny(root, p, name string, excludes []string) bool {
-	if len(excludes) == 0 {
-		return false
-	}
-	rel := name
-	if r, err := filepath.Rel(root, p); err == nil {
-		rel = filepath.ToSlash(r)
-	}
-	for _, pattern := range excludes {
-		if ok, _ := path.Match(pattern, name); ok {
-			return true
-		}
-		if strings.ContainsRune(pattern, '/') {
-			if ok, _ := path.Match(pattern, rel); ok {
-				return true
-			}
-		}
-	}
-	return false
 }

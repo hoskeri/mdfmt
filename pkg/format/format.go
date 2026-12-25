@@ -88,6 +88,16 @@ func (f *Formatter) Format(r io.Reader, w io.Writer) error {
 	return nil
 }
 
+// FormatBytes formats src and returns the result. It is a convenience
+// wrapper around Format for callers that already hold the document in memory.
+func (f *Formatter) FormatBytes(src []byte) ([]byte, error) {
+	var buf bytes.Buffer
+	if err := f.Format(bytes.NewReader(src), &buf); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
 // readInput reads a document from r, enforcing the size limit and rejecting
 // inputs that do not look like text.
 func (f *Formatter) readInput(r io.Reader) ([]byte, error) {

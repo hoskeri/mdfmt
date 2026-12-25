@@ -72,12 +72,36 @@ mdfmt --check --diff .         # CI: show what would change, fail if any
 
 Known limitations are tracked in [docs/UPSTREAM.md](docs/UPSTREAM.md).
 
+## Using as a library
+
+```go
+f := mdfmt.New(mdfmt.DefaultWidth)
+
+// Format bytes.
+out, err := f.FormatBytes(src)
+
+// Walk a filesystem, skipping hidden files, node_modules/vendor, and any
+// excluded globs. Walk never writes; the callback receives the formatted
+// bytes.
+err = f.Walk(os.DirFS("docs"), ".", mdfmt.WalkOptions{}, func(file mdfmt.File) error {
+    if file.Changed() {
+        fmt.Println(file.Path)
+    }
+    return nil
+})
+
+// Or format an OS tree, optionally rewriting changed files in place.
+changed, err := f.FormatTree("docs", mdfmt.TreeOptions{Write: true})
+```
+
 ## Architecture
 
-* `mdfmt.go` — stable public interface (`Formatter`, `New`, `DefaultWidth`).
+* `mdfmt.go` — stable public interface (`Formatter`, `New`, `DefaultWidth`, `Walk`, `FormatTree`,
+  and their option/file types).
 * `pkg/format` — formatting engine: front matter split → goldmark parse →
   Markdown render. `format.go` holds the pipeline; `frontmatter.go` handles
-  YAML/TOML front matter detection and verbatim preservation.
+  YAML/TOML front matter detection and verbatim preservation; `tree.go` provides `FormatBytes`, `Walk`,
+  and `FormatTree`.
 * `pkg/internal/mdrender` — forked and extended Markdown renderer. Derived from [`Kunde21/markdownfmt/v3`](https://github.com/Kunde21/markdownfmt)
   (MIT); see `pkg/internal/mdrender/LICENSE`.
 * `cmd/mdfmt` — command-line interface.
